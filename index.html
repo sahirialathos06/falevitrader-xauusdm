@@ -1,0 +1,76 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XAUUSD Predictor (Auto Refresh 30s)</title>
+  <style>
+    body { background-color: #0a0a0a; color: #fff; font-family: Arial, sans-serif; text-align: center; }
+    #chart-container { width: 95%; height: 450px; margin: 20px auto; }
+    input, button { padding: 10px; margin: 10px; border-radius: 8px; border: none; }
+    button { background: #007bff; color: white; cursor: pointer; }
+    button:hover { background: #0056b3; }
+    .prediction { font-size: 22px; margin-top: 15px; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <h2>💹 XAU/USD AI Predictor (Auto Refresh 30s)</h2>
+  <p>Masukkan <a href='https://twelvedata.com' target='_blank'>Twelve Data API Key</a>:</p>
+  <input id="apiKey" placeholder="Masukkan API Key (atau biarkan demo_api_key)" value="demo_api_key"/>
+  <button onclick="startAutoRefresh()">Mulai / Refresh Otomatis</button>
+  <div id="chart-container"><canvas id="priceChart"></canvas></div>
+  <div class="prediction" id="predictionText">Prediksi akan muncul di sini...</div>
+  <audio id="notifySound">
+    <source src="https://actions.google.com/sounds/v1/alarms/beep_short.ogg" type="audio/ogg">
+  </audio>
+
+  <script>
+    let lastPrediction = '';
+    let chartInstance = null;
+    let refreshInterval = null;
+
+    async function loadChart() {
+      const apiKey = document.getElementById('apiKey').value || 'demo_api_key';
+      const url = `https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=1min&apikey=${apiKey}&outputsize=20`;
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (!data.values) {
+        document.getElementById('predictionText').innerText = '⚠️ Gagal memuat data! Pastikan API key benar.';
+        return;
+      }
+
+      const labels = data.values.map(v => v.datetime).reverse();
+      const prices = data.values.map(v => parseFloat(v.close)).reverse();
+      
+      const ctx = document.getElementById('priceChart').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: { labels, datasets: [{ label: 'Harga XAU/USD', data: prices, borderColor: '#00ffcc', fill: false }] },
+        options: { scales: { x: { display: false } } }
+      });
+
+      const last = prices[prices.length-1];
+      const prev = prices[prices.length-2];
+      const change = ((last - prev) / prev) * 100;
+      const prediction = change > 0 ? '🔼 Naik (Momentum Positif)' : '🔽 Turun (Momentum Negatif)';
+      document.getElementById('predictionText').innerText = `Prediksi 1-5 menit ke depan: ${prediction}`;
+
+      // Play sound if direction changes
+      if (lastPrediction && lastPrediction !== prediction) {
+        document.getElementById('notifySound').play();
+      }
+      lastPrediction = prediction;
+    }
+
+    function startAutoRefresh() {
+      loadChart();
+      if (refreshInterval) clearInterval(refreshInterval);
+      refreshInterval = setInterval(loadChart, 30000); // refresh tiap 30 detik
+    }
+  </script>
+</body>
+</html>
